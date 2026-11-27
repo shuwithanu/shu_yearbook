@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shu's Yearbook</title>
+<style>
+:root { --wine:#3a1013; --cream:#f3e7e5; --pink:#d9b9c0; }
+@font-face {
+  font-family: "Patriot";
+  src: url("fonts/Patriot-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Patriot";
+  src: url("fonts/Patriot-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Patriot";
+  src: url("fonts/Patriot-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body {
+  margin:0; min-height:100vh; color:var(--cream);
+  background:radial-gradient(ellipse at top,#642b39 0%,#26090d 70%);
+  font-family:Georgia,serif; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; padding:22px 14px 30px;
+}
+h1 { font-size:clamp(18px,3vw,28px); letter-spacing:.16em; margin:0 0 7px; text-align:center; }
+.hint { opacity:.82; font-size:14px; text-align:center; margin:0 0 18px; }
+.book-wrap { width:min( min(94vw, 1100px), calc((100vh - 180px) * 2)); }
+.book {
+  position:relative; width:100%; aspect-ratio:2/1; perspective:1800px;
+  container-type:inline-size;
+  filter:drop-shadow(0 18px 30px #120306aa);
+}
+.page {
+  position:absolute; inset:0; width:100%; height:100%;
+  transform-origin:left center; backface-visibility:hidden;
+  transition:transform .68s cubic-bezier(.2,.72,.2,1), opacity .25s;
+  overflow:hidden; background:var(--cream); border-radius:3px;
+}
+.page img { width:100%; height:100%; display:block; object-fit:contain; }
+.page.turning { transform:rotateY(-90deg); }
+.name {
+  position:absolute; left:48.5%; top:19.97%; width:42.5%; height:12%;
+  display:flex; align-items:flex-end; justify-content:center; padding:0 .4% .4%;
+  color:#4c202b;
+  font-family:"Patriot", sans-serif;
+  /* V9: Patriot Bold, 107px equivalent on the original Canva artwork */
+  font-size:5.2246cqw;
+  font-weight:700;
+  line-height:.9;
+  text-align:center; white-space:nowrap; overflow:hidden;
+  pointer-events:none;
+}
+.box-link {
+  position:absolute; left:47.5%; top:46%; width:22%; height:33%;
+  border:0; background:transparent; cursor:pointer; border-radius:10px;
+}
+.box-link:focus-visible { outline:3px dashed #7b2d3e; outline-offset:3px; }
+.controls { display:flex; align-items:center; justify-content:center; gap:18px; margin-top:18px; }
+button {
+  border:1px solid #d8b8bd; background:#f2e5e3; color:#43151e;
+  padding:10px 20px; border-radius:999px; font-weight:700; cursor:pointer;
+}
+button:disabled { opacity:.35; cursor:not-allowed; }
+.counter { min-width:72px; text-align:center; font-size:14px; }
+.small { font-size:12px; opacity:.72; text-align:center; margin-top:13px; }
+@media (max-width:600px) {
+ body { justify-content:flex-start; padding-top:10vh; }
+ .book-wrap { width:96vw; }
+ .controls { gap:10px; }
+ button { padding:9px 14px; }
+}
+</style>
+</head>
+<body>
+  <h1>SHU’S YEARBOOK</h1>
+  <p class="hint">meet you where the flowers bloom</p>
+  <main class="book-wrap">
+    <div class="book" id="book" aria-label="Shu's Yearbook flipbook">
+      <div class="page" id="page">
+        <img id="pageImage" src="assets/cover.png" alt="Trang bìa Shu's Yearbook">
+        <div class="name" id="recipientName" hidden></div>
+        <a class="box-link" id="letterLink" href="https://tally.so/r/yXYY7g"
+           target="_blank" rel="noopener" aria-label="Mở hộp thư gửi Shu" hidden></a>
+      </div>
+    </div>
+  </main>
+  <div class="controls">
+    <button id="prev" type="button" disabled>← Trước</button>
+    <span class="counter" id="counter">1 / 3</span>
+    <button id="next" type="button">Tiếp →</button>
+  </div>
+  <p class="small">Lật từng trang để khám phá nhé ♡</p>
+<script>
+const pages = [
+  {src:"assets/cover.png", alt:"Trang bìa Shu's Yearbook"},
+  {src:"assets/invitation.png", alt:"Thiệp mời Shu's Yearbook"},
+  {src:"assets/before-you-go.png", alt:"Trang để lại lời nhắn cho Shu"}
+];
+const params = new URLSearchParams(location.search);
+const recipient = (params.get("to") || "").trim().slice(0,60);
+const image = document.getElementById("pageImage");
+const page = document.getElementById("page");
+const nameBox = document.getElementById("recipientName");
+const letterLink = document.getElementById("letterLink");
+const prev = document.getElementById("prev");
+const next = document.getElementById("next");
+const counter = document.getElementById("counter");
+let current = 0, busy = false;
+
+function fitRecipientName() {
+  // Start at the requested 107px Canva-equivalent size, then gently shrink
+  // only when a long recipient name would otherwise be clipped.
+  nameBox.style.fontSize = "5.2246cqw";
+  if (!recipient) return;
+  const maxSize = parseFloat(getComputedStyle(nameBox).fontSize);
+  const minSize = maxSize * 0.58;
+  let size = maxSize;
+  while (nameBox.scrollWidth > nameBox.clientWidth && size > minSize) {
+    size -= 1;
+    nameBox.style.fontSize = `${size}px`;
+  }
+}
+function render() {
+  image.src = pages[current].src;
+  image.alt = pages[current].alt;
+  nameBox.hidden = current !== 1 || !recipient;
+  nameBox.textContent = recipient;
+  nameBox.style.fontSize = "5.2246cqw";
+  if (current === 1 && recipient) {
+    requestAnimationFrame(() => document.fonts.ready.then(fitRecipientName));
+  }
+  letterLink.hidden = current !== 2;
+  prev.disabled = current === 0;
+  next.disabled = current === pages.length - 1;
+  counter.textContent = `${current + 1} / ${pages.length}`;
+}
+function go(delta) {
+  if (busy) return;
+  const target = Math.max(0, Math.min(pages.length - 1, current + delta));
+  if (target === current) return;
+  busy = true;
+  page.classList.add("turning");
+  setTimeout(() => {
+    current = target;
+    render();
+    page.classList.remove("turning");
+    setTimeout(() => busy = false, 350);
+  }, 340);
+}
+prev.addEventListener("click", () => go(-1));
+next.addEventListener("click", () => go(1));
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") go(1);
+  if (e.key === "ArrowLeft") go(-1);
+});
+let startX = null;
+page.addEventListener("touchstart", e => startX = e.changedTouches[0].clientX, {passive:true});
+page.addEventListener("touchend", e => {
+  if (startX === null) return;
+  const dx = e.changedTouches[0].clientX - startX;
+  if (Math.abs(dx) > 45) go(dx < 0 ? 1 : -1);
+  startX = null;
+}, {passive:true});
+render();
+</script>
+</body>
+</html>
